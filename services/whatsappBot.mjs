@@ -4,7 +4,7 @@ import path from 'path';
 import fs from 'fs';
 import pino from 'pino';
 import qrcode from 'qrcode-terminal';
-import makeWASocket, { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Browsers } from '@whiskeysockets/baileys';
+import makeWASocket, { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, fetchLatestWaWebVersion, Browsers } from '@whiskeysockets/baileys';
 
 const require = createRequire(import.meta.url);
 const QRCodeNode = require('qrcode');
@@ -3454,6 +3454,61 @@ export async function processIncomingCommand({
   return true;
 }
 
+let cachedWaVersion = null;
+let cachedWaVersionAt = 0;
+let forceWaVersionRefresh = false;
+let consecutiveLoggedOutCount = 0;
+let lastLoggedOutAt = 0;
+const WA_VERSION_CACHE_TTL_MS = 15 * 60 * 1000;
+
+async function withWaTimeout(promise, ms = 8000) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error(`timeout ${ms}ms`)), ms))
+  ]);
+}
+
+/**
+ * Mengambil versi WhatsApp Web terbaru secara dinamis langsung dari server WA Web,
+ * dengan fallback ke Baileys JSON & cache lokal agar selalu mengikuti update WhatsApp.
+ */
+async function resolveLatestWaVersion(forceRefresh = false) {
+  const now = Date.now();
+  if (!forceRefresh && cachedWaVersion && (now - cachedWaVersionAt < WA_VERSION_CACHE_TTL_MS)) {
+    return cachedWaVersion;
+  }
+
+  // 1. Prioritas utama: ambil versi LIVE langsung dari web.whatsapp.com
+  try {
+    if (typeof fetchLatestWaWebVersion === 'function') {
+      const waLive = await withWaTimeout(fetchLatestWaWebVersion({}), 8000);
+      if (waLive && Array.isArray(waLive.version) && waLive.version.length === 3) {
+        cachedWaVersion = waLive.version;
+        cachedWaVersionAt = now;
+        logger.info(`[WA Version] Menggunakan versi live WhatsApp Web: ${cachedWaVersion.join('.')}`);
+        return cachedWaVersion;
+      }
+    }
+  } catch (err) {
+    logger.warn(`[WA Version] Gagal ambil versi live WA Web: ${err.message}`);
+  }
+
+  // 2. Fallback: ambil dari metadata GitHub Baileys
+  try {
+    const latest = await withWaTimeout(fetchLatestBaileysVersion(), 8000);
+    if (latest && Array.isArray(latest.version) && latest.version.length === 3) {
+      cachedWaVersion = latest.version;
+      cachedWaVersionAt = now;
+      logger.info(`[WA Version] Menggunakan versi Baileys terbaru: ${cachedWaVersion.join('.')}`);
+      return cachedWaVersion;
+    }
+  } catch (err) {
+    logger.warn(`[WA Version] Gagal ambil versi Baileys: ${err.message}`);
+  }
+
+  return cachedWaVersion || [2, 3000, 1043857760];
+}
+
 export async function startWhatsAppBot() {
   if (isStarting) {
     logger.info('WhatsApp: startWhatsAppBot sedang berjalan, melewati panggilan duplikat.');
@@ -3479,15 +3534,9 @@ export async function startWhatsAppBot() {
     const { state, saveCreds } = await useMultiFileAuthState(authFolder);
     loadAuthLidReverseMap(authFolder);
 
-    let version = [2, 3000, 1043857760]; // Fallback version terbaru
-    try {
-      const latest = await fetchLatestBaileysVersion();
-      if (latest && latest.version) {
-        version = latest.version;
-      }
-    } catch (err) {
-      logger.warn(`WhatsApp: Gagal mengambil versi terbaru Baileys: ${err.message}. Menggunakan fallback.`);
-    }
+    const refreshVer = forceWaVersionRefresh;
+    forceWaVersionRefresh = false;
+    const version = await resolveLatestWaVersion(refreshVer);
 
     const sock = makeWASocket({
       version,
@@ -3601,27 +3650,54 @@ export async function startWhatsAppBot() {
         whatsappStatus.user = null;
         const code = lastDisconnect?.error?.output?.statusCode;
         const errorMsg = lastDisconnect?.error?.message || '';
-        const shouldReconnect = code !== DisconnectReason.loggedOut;
-        whatsappStatus.connection = code === DisconnectReason.loggedOut ? 'loggedOut' : 'connecting';
+
+        // Jika ditolak karena versi WA Web usang / connection failure (405) atau 428, paksa refresh versi WA Web terbaru
+        if (code === 405 || code === 428) {
+          forceWaVersionRefresh = true;
+          logger.warn(`[WA Version] Koneksi ditolak (kode ${code}: ${errorMsg}). Memaksa pembaruan versi WA Web terbaru...`);
+        }
+
+        // Jika sesi ter-logout otomatis (401 / DisconnectReason.loggedOut):
+        // Bersihkan sesi lama & otomatis reconnect agar QR Code baru langsung muncul!
+        if (code === DisconnectReason.loggedOut) {
+          const nowTs = Date.now();
+          if (nowTs - lastLoggedOutAt > 2 * 60 * 1000) {
+            consecutiveLoggedOutCount = 0;
+          }
+          lastLoggedOutAt = nowTs;
+          consecutiveLoggedOutCount++;
+
+          logger.warn(`[WA] Sesi ter-logout (kode ${code}). Membersihkan auth lama agar QR Code baru muncul (percobaan #${consecutiveLoggedOutCount})...`);
+          try {
+            if (fs.existsSync(authFolder)) {
+              fs.rmSync(authFolder, { recursive: true, force: true });
+            }
+            fs.mkdirSync(authFolder, { recursive: true });
+          } catch (cleanErr) {
+            logger.warn(`[WA] Gagal membersihkan folder auth: ${cleanErr.message}`);
+          }
+
+          forceWaVersionRefresh = true;
+          whatsappStatus.connection = 'connecting';
+          const retryDelay = consecutiveLoggedOutCount <= 3 ? 2500 : 15000;
+          setTimeout(() => startWhatsAppBot(), retryDelay);
+          return;
+        }
+
+        whatsappStatus.connection = 'connecting';
 
         // Auto-repair jika terjadi desinkronisasi sesi/Bad MAC
-        const isBadMac = errorMsg.includes('Bad MAC') || errorMsg.includes('MAC mismatch') || code === 401;
-        if (isBadMac && code !== DisconnectReason.loggedOut) {
+        const isBadMac = errorMsg.includes('Bad MAC') || errorMsg.includes('MAC mismatch');
+        if (isBadMac) {
           logger.warn(`[WA Auto-Repair] Terdeteksi desinkronisasi sesi/Bad MAC (${errorMsg}). Membersihkan pre-key usang...`);
           cleanStaleSessionKeys(authFolder);
         }
 
-        logger.warn(
-          `WhatsApp terputus (kode ${code}). ` +
-          (code === DisconnectReason.loggedOut
-            ? 'Sesi logout — hapus folder auth dan pindai QR lagi.'
-            : 'Mencoba reconnect dalam 3 detik...')
-        );
-        if (shouldReconnect) {
-          const delay = code === DisconnectReason.restartRequired ? 500 : 3000;
-          setTimeout(() => startWhatsAppBot(), delay);
-        }
+        logger.warn(`WhatsApp terputus (kode ${code}). Mencoba reconnect dalam ${code === DisconnectReason.restartRequired ? 0.5 : 3} detik...`);
+        const delay = code === DisconnectReason.restartRequired ? 500 : 3000;
+        setTimeout(() => startWhatsAppBot(), delay);
       } else if (connection === 'open') {
+        consecutiveLoggedOutCount = 0;
         whatsappStatus.qr = null;
         whatsappStatus.qrImage = null;
         whatsappStatus.connection = 'open';
