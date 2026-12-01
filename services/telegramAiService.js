@@ -21,17 +21,27 @@ function loadKnowledgeBase() {
 
   try {
     const docPath = path.join(__dirname, '../FITUR_APLIKASI_LENGKAP.md');
+    const masjidDocPath = path.join(__dirname, '../FITUR_MASJIDKU_TV.md');
+    let combinedDoc = '';
+
     if (fs.existsSync(docPath)) {
-      const fullDoc = fs.readFileSync(docPath, 'utf8');
-      
+      combinedDoc += fs.readFileSync(docPath, 'utf8');
+    }
+    if (fs.existsSync(masjidDocPath)) {
+      combinedDoc += '\n\n' + fs.readFileSync(masjidDocPath, 'utf8');
+    }
+
+    if (combinedDoc.trim().length > 0) {
       // Ambil seluruh dokumentasi fitur & panduan pemecahan masalah (mendukung context besar Gemini)
-      cachedKnowledge = fullDoc.length > 350000 ? fullDoc.substring(0, 340000) + '\n\n...(dokumentasi dipotong untuk efisiensi context)...' : fullDoc;
+      cachedKnowledge = combinedDoc.length > 350000
+        ? combinedDoc.substring(0, 340000) + '\n\n...(dokumentasi dipotong untuk efisiensi context)...'
+        : combinedDoc;
       lastLoadTime = now;
       logger.info(`[TelegramAI] Knowledge base loaded (${cachedKnowledge.length} bytes).`);
       return cachedKnowledge;
     }
   } catch (err) {
-    logger.warn(`[TelegramAI] Gagal memuat FITUR_APLIKASI_LENGKAP.md: ${err.message}`);
+    logger.warn(`[TelegramAI] Gagal memuat dokumen knowledge base: ${err.message}`);
   }
 
   // Fallback ringkasan jika file tidak terbaca
@@ -218,7 +228,9 @@ function buildSystemInstruction(isAdmin, customerContext, adminContext, senderNa
   const knowledge = loadKnowledgeBase();
 
   if (isAdmin) {
-    return `Anda adalah asisten cerdas, serba tahu, dan handal yang mendampingi Pemilik / Administrator "RTRWNET Management & Billing System" (Botlokal).
+    return `Anda adalah asisten cerdas, serba tahu, dan handal yang mendampingi Pemilik / Administrator dalam mengelola DUA aplikasi sekaligus:
+1. "RTRWNET Management & Billing System" (Botlokal)
+2. "MasjidKU TV" (Smart Digital Signage & Jadwal Sholat Android TV / STB, Web Remote port 8080)
 
 PEDOMAN UTAMA & ATURAN JAWABAN:
 1. TANPA BASA-BASI / TANPA DISCLAIMER KAKU:
