@@ -1319,6 +1319,8 @@ function generateTtsAudio(text) {
  */
 async function sendAdminVoiceNotification(text, caption = '') {
   try {
+    const isEnabled = getSetting('telegram_enabled', false);
+    if (isEnabled === false || isEnabled === 'false' || !isEnabled) return false;
     const raw = String(getSetting('telegram_admin_id', '') || getSetting('telegram_admin_chat_id', '') || '');
     const targets = raw.split(/[,;\s]+/).map(s => s.trim()).filter(Boolean);
     if (targets.length === 0) return false;
@@ -1372,6 +1374,8 @@ async function sendAdminVoiceNotification(text, caption = '') {
  */
 async function sendAdminMessage(text, options = {}) {
   try {
+    const isEnabled = getSetting('telegram_enabled', false);
+    if (isEnabled === false || isEnabled === 'false' || !isEnabled) return false;
     const raw = String(getSetting('telegram_admin_id', '') || getSetting('telegram_admin_chat_id', '') || getSetting('telegram_chat_id', '') || '');
     const targets = raw.split(/[,;\s]+/).map(s => s.trim()).filter(Boolean);
     if (targets.length === 0) return false;

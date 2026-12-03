@@ -163,6 +163,18 @@ const VALIDATION_RULES = {
     pattern: /^\d+$/,
     description: 'Telegram admin ID (numeric)'
   },
+  telegram_notify_outage_enabled: {
+    type: 'boolean',
+    description: 'Enable Telegram ONU/Outage alerts'
+  },
+  telegram_notify_bruteforce_enabled: {
+    type: 'boolean',
+    description: 'Enable Telegram Brute Force security alerts'
+  },
+  morning_briefing_enabled: {
+    type: 'boolean',
+    description: 'Enable daily Telegram morning briefing'
+  },
 
   // Tripay Configuration
   tripay_enabled: {

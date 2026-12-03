@@ -177,9 +177,12 @@ class OutageWatchdogService {
         `🔍 *Analisis AI:* Karena pemutusan terjadi serentak pada ODP yang sama, kemungkinan besar *kabel feeder/distribusi ODP putus*, atau terjadi *pemadaman listrik PLN lokal* di area tersebut.\n\n` +
         `_💡 Sistem akan otomatis mengirim notifikasi pemulihan saat pelanggan kembali online._`;
 
-      const { sendAdminMessage } = require('./telegramBot');
-      if (typeof sendAdminMessage === 'function') {
-        await sendAdminMessage(msg);
+      const notifyTelegram = getSetting('telegram_notify_outage_enabled', true);
+      if (notifyTelegram !== false && notifyTelegram !== 'false') {
+        const { sendAdminMessage } = require('./telegramBot');
+        if (typeof sendAdminMessage === 'function') {
+          await sendAdminMessage(msg);
+        }
       }
 
       // Voice Alert ke Soundbox Kasir
@@ -224,9 +227,12 @@ class OutageWatchdogService {
         `⏱️ *Waktu Pulih:* ${new Date().toLocaleString('id-ID')}\n\n` +
         `_Jaringan beroperasi normal kembali._`;
 
-      const { sendAdminMessage } = require('./telegramBot');
-      if (typeof sendAdminMessage === 'function') {
-        await sendAdminMessage(msg);
+      const notifyTelegram = getSetting('telegram_notify_outage_enabled', true);
+      if (notifyTelegram !== false && notifyTelegram !== 'false') {
+        const { sendAdminMessage } = require('./telegramBot');
+        if (typeof sendAdminMessage === 'function') {
+          await sendAdminMessage(msg);
+        }
       }
 
       try {

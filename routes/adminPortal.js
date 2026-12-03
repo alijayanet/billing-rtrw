@@ -4609,6 +4609,9 @@ router.post('/settings', requireAdminSession, express.urlencoded({ extended: tru
     newSettings.telegram_enabled = (newSettings.telegram_enabled === 'true');
     newSettings.telegram_group_ai_enabled = (newSettings.telegram_group_ai_enabled === 'true');
     newSettings.telegram_welcome_enabled = (newSettings.telegram_welcome_enabled === 'true');
+    newSettings.telegram_notify_outage_enabled = (newSettings.telegram_notify_outage_enabled === 'true');
+    newSettings.telegram_notify_bruteforce_enabled = (newSettings.telegram_notify_bruteforce_enabled === 'true');
+    newSettings.morning_briefing_enabled = (newSettings.morning_briefing_enabled === 'true');
     if (newSettings.whatsapp_ai_enabled === 'admin_only') {
       newSettings.whatsapp_ai_enabled = 'admin_only';
     } else if (newSettings.whatsapp_ai_enabled === 'true' || newSettings.whatsapp_ai_enabled === true) {

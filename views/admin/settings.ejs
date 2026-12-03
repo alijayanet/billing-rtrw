@@ -161,6 +161,40 @@
                 </div>
               </div>
             </div>
+
+            <!-- Sub-section: Notifikasi Otomatis ke Telegram Admin -->
+            <div style="margin-top:16px; padding-top:14px; border-top:1px dashed var(--border, #e2e8f0)">
+              <h6 style="font-size:13px; font-weight:600; color:var(--primary, #0ea5e9); margin-bottom:12px">
+                <i class="bi bi-bell"></i> Notifikasi Otomatis ke Telegram Admin
+              </h6>
+
+              <div class="form-row">
+                <div class="fg">
+                  <label class="fl">Notif Pantau ONU / Gangguan Massal</label>
+                  <select class="fs" name="telegram_notify_outage_enabled">
+                    <option value="true" <%= settings.telegram_notify_outage_enabled !== false ? 'selected' : '' %>>Aktif</option>
+                    <option value="false" <%= settings.telegram_notify_outage_enabled === false ? 'selected' : '' %>>Nonaktif</option>
+                  </select>
+                  <div style="font-size:11px;color:var(--muted);margin-top:4px">Kirim alert ke Telegram saat >= 3 ONU pada ODP yang sama offline serentak / pulih</div>
+                </div>
+                <div class="fg">
+                  <label class="fl">Notif Keamanan / Brute Force</label>
+                  <select class="fs" name="telegram_notify_bruteforce_enabled">
+                    <option value="true" <%= settings.telegram_notify_bruteforce_enabled !== false ? 'selected' : '' %>>Aktif</option>
+                    <option value="false" <%= settings.telegram_notify_bruteforce_enabled === false ? 'selected' : '' %>>Nonaktif</option>
+                  </select>
+                  <div style="font-size:11px;color:var(--muted);margin-top:4px">Kirim alert ke Telegram saat terdeteksi percobaan brute force login MikroTik / Portal</div>
+                </div>
+                <div class="fg">
+                  <label class="fl">Laporan Pagi Otomatis (07:30 WIB)</label>
+                  <select class="fs" name="morning_briefing_enabled">
+                    <option value="true" <%= settings.morning_briefing_enabled !== false ? 'selected' : '' %>>Aktif</option>
+                    <option value="false" <%= settings.morning_briefing_enabled === false ? 'selected' : '' %>>Nonaktif</option>
+                  </select>
+                  <div style="font-size:11px;color:var(--muted);margin-top:4px">Kirim ringkasan harian omzet, jaringan & keamanan setiap pagi ke Telegram Admin</div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 

@@ -1074,10 +1074,13 @@ class SecurityWatchdogService {
   async _notifyAdmin(message) {
     try {
       // 1. Telegram Admin Bot
-      const { sendAdminMessage } = require('./telegramBot');
-      if (typeof sendAdminMessage === 'function') {
-        const ok = await sendAdminMessage(message);
-        if (ok) logger.info('[SecurityWatchdog] Notifikasi siaga terkirim ke Telegram Admin');
+      const notifyTelegram = getSetting('telegram_notify_bruteforce_enabled', true);
+      if (notifyTelegram !== false && notifyTelegram !== 'false') {
+        const { sendAdminMessage } = require('./telegramBot');
+        if (typeof sendAdminMessage === 'function') {
+          const ok = await sendAdminMessage(message);
+          if (ok) logger.info('[SecurityWatchdog] Notifikasi siaga terkirim ke Telegram Admin');
+        }
       }
 
       // 2. WhatsApp Admin Bot
