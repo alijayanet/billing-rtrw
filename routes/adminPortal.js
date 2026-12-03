@@ -4612,6 +4612,13 @@ router.post('/settings', requireAdminSession, express.urlencoded({ extended: tru
     newSettings.telegram_notify_outage_enabled = (newSettings.telegram_notify_outage_enabled === 'true');
     newSettings.telegram_notify_bruteforce_enabled = (newSettings.telegram_notify_bruteforce_enabled === 'true');
     newSettings.morning_briefing_enabled = (newSettings.morning_briefing_enabled === 'true');
+    newSettings.security_auto_block_enabled = (newSettings.security_auto_block_enabled === 'true');
+    if (newSettings.security_admin_threshold !== undefined) {
+      newSettings.security_admin_threshold = Math.max(parseInt(newSettings.security_admin_threshold, 10) || 5, 2);
+    }
+    if (newSettings.security_hotspot_threshold !== undefined) {
+      newSettings.security_hotspot_threshold = Math.max(parseInt(newSettings.security_hotspot_threshold, 10) || 5, 2);
+    }
     if (newSettings.whatsapp_ai_enabled === 'admin_only') {
       newSettings.whatsapp_ai_enabled = 'admin_only';
     } else if (newSettings.whatsapp_ai_enabled === 'true' || newSettings.whatsapp_ai_enabled === true) {

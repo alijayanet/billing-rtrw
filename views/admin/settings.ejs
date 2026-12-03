@@ -743,6 +743,31 @@
           </div>
         </div>
 
+        <!-- Security / Brute Force Protection -->
+        <div>
+          <h6 style="font-size:13px;color:var(--muted);margin-bottom:12px;text-transform:uppercase;letter-spacing:1px"><i class="bi bi-shield-exclamation"></i> Keamanan & Anti Brute Force (MikroTik & Portal)</h6>
+          <div class="form-row">
+            <div class="fg">
+              <label class="fl">Auto-Block Brute Force (MikroTik & Portal)</label>
+              <select class="fs" name="security_auto_block_enabled">
+                <option value="true" <%= settings.security_auto_block_enabled !== false ? 'selected' : '' %>>Aktif (Blokir Otomatis)</option>
+                <option value="false" <%= settings.security_auto_block_enabled === false ? 'selected' : '' %>>Nonaktif (Hanya Pantau & Notifikasi)</option>
+              </select>
+              <div style="font-size:11px;color:var(--muted);margin-top:4px">Jika Nonaktif, sistem tidak akan menambahkan IP/MAC penyerang ke blokir firewall MikroTik atau blokir portal.</div>
+            </div>
+            <div class="fg">
+              <label class="fl">Batas Gagal Login Admin (MikroTik / Portal)</label>
+              <input class="fc" type="number" min="2" name="security_admin_threshold" value="<%= settings.security_admin_threshold || 5 %>">
+              <div style="font-size:11px;color:var(--muted);margin-top:4px">Minimal 2 kali percobaan gagal dalam 5 menit.</div>
+            </div>
+            <div class="fg">
+              <label class="fl">Batas Gagal Login Hotspot (MikroTik)</label>
+              <input class="fc" type="number" min="2" name="security_hotspot_threshold" value="<%= settings.security_hotspot_threshold || 5 %>">
+              <div style="font-size:11px;color:var(--muted);margin-top:4px">Minimal 2 kali percobaan gagal dalam 5 menit.</div>
+            </div>
+          </div>
+        </div>
+
         <!-- WhatsApp -->
         <div>
           <h6 style="font-size:13px;color:var(--muted);margin-bottom:12px;text-transform:uppercase;letter-spacing:1px"><i class="bi bi-whatsapp"></i> Integrasi WhatsApp</h6>
