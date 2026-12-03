@@ -249,18 +249,35 @@ export function loadAuthLidReverseMap(authFolder) {
   }
 }
 
+function formatPhoneDigits62(raw) {
+  let p = String(raw || '').replace(/\D/g, '');
+  if (!p) return null;
+  if (p.startsWith('0')) p = '62' + p.slice(1);
+  else if (p.startsWith('8')) p = '62' + p;
+  else if (!p.startsWith('62')) p = '62' + p;
+  return p;
+}
+
 function getPhoneFromKey(key) {
   if (!key) return null;
   const remoteJid = key.remoteJid || key;
   if (!remoteJid || typeof remoteJid !== 'string') return null;
 
-  // 1. Check senderPn jika ada
-  if (key.senderPn && key.senderPn.endsWith('@s.whatsapp.net')) {
-    let p = key.senderPn.split('@')[0].replace(/\D/g, '');
-    if (p.startsWith('0')) p = '62' + p.slice(1);
-    else if (p.startsWith('8')) p = '62' + p;
-    else if (!p.startsWith('62')) p = '62' + p;
-    return p;
+  // 1. Check remoteJidAlt / participantAlt / senderPn (standar Baileys v7 saat remoteJid memakai @lid)
+  const altPnJid = [key.remoteJidAlt, key.participantAlt, key.senderPn].find(
+    (j) => typeof j === 'string' && j.endsWith('@s.whatsapp.net')
+  );
+  if (altPnJid) {
+    const p = formatPhoneDigits62(altPnJid.split('@')[0]);
+    if (p && remoteJid.endsWith('@lid')) {
+      authLidReverse.set(remoteJid, p);
+      authLidReverse.set(remoteJid.split('@')[0], p);
+      try {
+        const lidStore = getDefaultLidStore();
+        if (lidStore) lidStore.set(remoteJid, p);
+      } catch (_) {}
+    }
+    if (p) return p;
   }
 
   // 2. Check jika remoteJid atau senderLid adalah @lid
@@ -278,17 +295,17 @@ function getPhoneFromKey(key) {
       if (lidStore) {
         const mapped = lidStore.get(lidJid) || lidStore.get(lidUser);
         if (mapped) {
-          let p = String(mapped).replace(/\D/g, '');
-          if (p.startsWith('0')) p = '62' + p.slice(1);
-          else if (p.startsWith('8')) p = '62' + p;
-          else if (!p.startsWith('62')) p = '62' + p;
-          return p;
+          const p = formatPhoneDigits62(mapped);
+          if (p) return p;
         }
       }
     } catch (_) {}
+
+    // Jangan mengembalikan angka LID mentah sebagai nomor HP jika belum terpetakan
+    if (remoteJid.endsWith('@lid')) return null;
   }
 
-  // 3. Extract phone number dari JID standar
+  // 3. Extract phone number dari JID standar (@s.whatsapp.net)
   const [user, host] = remoteJid.split('@');
   if (!user || !host) return null;
 
@@ -3773,7 +3790,20 @@ export async function startWhatsAppBot() {
           const remote = m.key.remoteJid;
           if (!remote || remote.endsWith('@g.us')) continue;
 
-          const phone = getPhoneFromKey(m.key);
+          let phone = getPhoneFromKey(m.key);
+          if (!phone && remote.endsWith('@lid')) {
+            try {
+              const pnJid = await sock.signalRepository?.lidMapping?.getPNForLID?.(remote);
+              if (pnJid && typeof pnJid === 'string') {
+                phone = formatPhoneDigits62(pnJid.split('@')[0]);
+                if (phone) {
+                  authLidReverse.set(remote, phone);
+                  authLidReverse.set(remote.split('@')[0], phone);
+                  lidStore.set(remote, phone);
+                }
+              }
+            } catch (_) {}
+          }
           const targetJid = (phone && phone.length >= 8) ? `${phone}@s.whatsapp.net` : remote;
 
           // Pengiriman balasan langsung tanpa quote untuk mencegah isu "Menunggu pesan ini"
