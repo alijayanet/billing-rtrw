@@ -8,7 +8,7 @@ const { logger } = require('../config/logger');
 const customerSvc = require('./customerService');
 const mikrotikService = require('./mikrotikService');
 const usageSvc = require('./usageService');
-const { getSetting } = require('../config/settingsManager');
+const { getSetting, getCurrentDateInTimezone } = require('../config/settingsManager');
 const db = require('../config/database');
 const qrisUtil = require('../utils/qrisUtil');
 const { formatUnpaidInvoicesSummary } = require('./whatsappService');
@@ -79,20 +79,27 @@ function startCronJobs() {
     }
   });
 
-  // 1. Generate Tagihan Otomatis setiap tanggal 1 jam 00:01
-  scheduleJob('1 0 1 * *', () => {
-    const now = new Date();
-    const month = now.getMonth() + 1;
-    const year = now.getFullYear();
-    
-    logger.info(`[CRON] Menjalankan generate tagihan otomatis untuk ${month}/${year}`);
+  // 1. Helper Generate Tagihan Otomatis Bulanan (Idempotent & Timezone-Safe)
+  const runMonthlyInvoiceCheck = (triggerLabel) => {
+    const nowTz = getCurrentDateInTimezone();
+    const month = nowTz.getMonth() + 1;
+    const year = nowTz.getFullYear();
     try {
       const count = billingSvc.generateMonthlyInvoices(month, year);
-      logger.info(`[CRON] Berhasil generate ${count} tagihan otomatis.`);
+      if (count > 0 || triggerLabel === 'Bulanan Tgl 1') {
+        logger.info(`[CRON] (${triggerLabel}) Berhasil generate ${count} tagihan otomatis untuk ${month}/${year}.`);
+      }
     } catch (error) {
-      logger.error(`[CRON] Gagal generate tagihan otomatis: ${error.message}`);
+      logger.error(`[CRON] (${triggerLabel}) Gagal generate tagihan otomatis ${month}/${year}: ${error.message}`);
     }
-  });
+  };
+
+  // 1a. Jadwal utama setiap tanggal 1 jam 00:01
+  scheduleJob('1 0 1 * *', () => runMonthlyInvoiceCheck('Bulanan Tgl 1'));
+
+  // 1b. Safety-net harian jam 00:05 & catch-up saat startup (jika tanggal 1 sempat terlewat karena server mati)
+  scheduleJob('5 0 * * *', () => runMonthlyInvoiceCheck('Catch-up Harian'));
+  setTimeout(() => runMonthlyInvoiceCheck('Startup Catch-up'), 10000);
 
   // 2. Isolir Otomatis setiap hari jam 02:00
   scheduleJob('0 2 * * *', async () => {
