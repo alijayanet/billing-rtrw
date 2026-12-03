@@ -94,11 +94,11 @@ function startCronJobs() {
     }
   };
 
-  // 1a. Jadwal utama setiap tanggal 1 jam 00:01
-  scheduleJob('1 0 1 * *', () => runMonthlyInvoiceCheck('Bulanan Tgl 1'));
+  // 1a. Jadwal utama setiap tanggal 1 jam 01:00 WIB (menghindari batas tengah malam 23:59-00:01)
+  scheduleJob('0 1 1 * *', () => runMonthlyInvoiceCheck('Bulanan Tgl 1'));
 
-  // 1b. Safety-net harian jam 00:05 & catch-up saat startup (jika tanggal 1 sempat terlewat karena server mati)
-  scheduleJob('5 0 * * *', () => runMonthlyInvoiceCheck('Catch-up Harian'));
+  // 1b. Safety-net harian jam 01:05 WIB & catch-up saat startup (sebelum isolir jam 02:00)
+  scheduleJob('5 1 * * *', () => runMonthlyInvoiceCheck('Catch-up Harian'));
   setTimeout(() => runMonthlyInvoiceCheck('Startup Catch-up'), 10000);
 
   // 2. Isolir Otomatis setiap hari jam 02:00
