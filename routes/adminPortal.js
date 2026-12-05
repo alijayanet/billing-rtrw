@@ -5137,15 +5137,40 @@ router.get('/api/self-heal/diagnose', requireAdminSession, restrictToAdmin, asyn
 });
 
 // ─── AI SECURITY WATCHDOG API ─────────────────────────────────────────────
-router.get('/api/security/status', requireAdminSession, (req, res) => {
-  res.json({ success: true, data: securityWatchdog.getSecurityOverview() });
+router.get('/api/security/status', requireAdminSession, async (req, res) => {
+  try {
+    const detailed = await securityWatchdog.getDetailedSecurityStatus();
+    res.json({
+      success: true,
+      data: {
+        ...detailed,
+        activeBlockedIps: detailed.appBlockedIps || []
+      }
+    });
+  } catch (err) {
+    res.json({ success: true, data: securityWatchdog.getSecurityOverview() });
+  }
 });
 
-router.post('/api/security/unblock', requireAdminSession, restrictToAdmin, (req, res) => {
-  const { ip } = req.body;
-  if (!ip) return res.status(400).json({ success: false, message: 'IP diperlukan' });
-  securityWatchdog.unblockIp(ip);
-  res.json({ success: true, message: `IP ${ip} berhasil dibuka blokirnya` });
+router.post('/api/security/unblock', requireAdminSession, restrictToAdmin, async (req, res) => {
+  try {
+    const target = String(req.body.target || req.body.ip || '').trim();
+    const routerId = req.body.routerId ? parseInt(req.body.routerId, 10) : null;
+    if (!target) return res.status(400).json({ success: false, message: 'IP atau MAC diperlukan' });
+
+    const appRemoved = securityWatchdog.unblockIp(target);
+    const mtRes = await securityWatchdog.unblockMikrotikTarget({ target, routerId });
+
+    if (mtRes && mtRes.success) {
+      return res.json({ success: true, message: mtRes.message || `Blokir ${target} berhasil dibuka di MikroTik & Portal`, details: mtRes.unblockedDetails || [] });
+    }
+    if (appRemoved) {
+      return res.json({ success: true, message: `IP ${target} berhasil dibuka blokirnya dari Portal Aplikasi` });
+    }
+    res.json({ success: false, message: (mtRes && mtRes.message) || `Target ${target} tidak ditemukan dalam daftar blokir aktif.` });
+  } catch (err) {
+    res.status(500).json({ success: false, message: 'Gagal membuka blokir: ' + err.message });
+  }
 });
 
 router.post('/api/security/test-alert', requireAdminSession, restrictToAdmin, async (req, res) => {

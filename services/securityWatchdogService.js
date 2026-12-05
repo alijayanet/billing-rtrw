@@ -187,14 +187,22 @@ class SecurityWatchdogService {
 
     logger.warn(`[SecurityWatchdog] Login gagal ke ${type} dari IP ${ip} (Percobaan ke-${record.count}, target: ${username})`);
 
-    if (record.count >= APP_CRITICAL_THRESHOLD && !record.alerted) {
+    const adminThreshold = Math.max(Number(getSetting('security_admin_threshold', APP_CRITICAL_THRESHOLD)) || APP_CRITICAL_THRESHOLD, 2);
+    const autoBlockEnabled = getSetting('security_auto_block_enabled', true);
+    const shouldBlock = autoBlockEnabled !== false && autoBlockEnabled !== 'false';
+
+    if (record.count >= adminThreshold && !record.alerted) {
       record.alerted = true;
-      blockedIps.set(ip, now + BLOCK_DURATION_MS);
+      if (shouldBlock) {
+        blockedIps.set(ip, now + BLOCK_DURATION_MS);
+      }
 
       const targetList = Array.from(record.usernames).filter(Boolean).join(', ') || 'admin';
       const ipSpoken = formatIpForSpeech(ip);
 
-      const speechText = `Peringatan keamanan! Terdeteksi anomali percobaan login gagal berulang kali ke aplikasi ${type} dari alamat i pe ${ipSpoken}. Sistem telah memblokir sementara akses tersebut.`;
+      const speechText = shouldBlock
+        ? `Peringatan keamanan! Terdeteksi anomali percobaan login gagal berulang kali ke aplikasi ${type} dari alamat i pe ${ipSpoken}. Sistem telah memblokir sementara akses tersebut.`
+        : `Peringatan keamanan! Terdeteksi anomali percobaan login gagal berulang kali ke aplikasi ${type} dari alamat i pe ${ipSpoken}. Mode pantau aktif tanpa blokir otomatis.`;
       
       soundboxSvc.queueSoundboxEvent({
         type: 'security_alert',
@@ -1004,6 +1012,7 @@ class SecurityWatchdogService {
         for (const a of addrLists) {
           if (a.list === 'BLACKLIST_BRUTEFORCE' || a.list === 'BLACKLIST_ANOMALY') {
             mikrotikBlockedIps.push({
+              routerId: r.id,
               router: r.name,
               address: a.address,
               list: a.list,
@@ -1019,6 +1028,7 @@ class SecurityWatchdogService {
         for (const b of bindings) {
           if (b.type === 'blocked') {
             mikrotikBlockedMacs.push({
+              routerId: r.id,
               router: r.name,
               mac: (b['mac-address'] || b.macAddress || '-').toUpperCase(),
               address: b.address || '-',

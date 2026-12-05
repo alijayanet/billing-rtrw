@@ -1017,26 +1017,66 @@
       const json = await res.json();
       if (json.success && json.data) {
         const d = json.data;
-        const isWarning = d.status === 'warning';
-        let html = `<div style="display:flex; align-items:center; gap:8px; margin-bottom:8px;">
+        const appBlocked = d.appBlockedIps || d.activeBlockedIps || [];
+        const mtIps = d.mikrotikBlockedIps || [];
+        const mtMacs = d.mikrotikBlockedMacs || [];
+        const hasBlocks = appBlocked.length > 0 || mtIps.length > 0 || mtMacs.length > 0;
+        const isWarning = d.status === 'warning' || d.status === 'guarded' || hasBlocks;
+        const autoBlockOn = !d.policy || d.policy.autoBlockEnabled !== false;
+
+        let html = `<div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
           <span>Status Sistem:</span>
           <span class="badge" style="background:${isWarning ? '#ef4444' : '#22c55e'}; color:#fff; font-weight:700; padding:3px 8px; border-radius:4px;">
-            ${isWarning ? 'WASPADA (SERANGAN TERDETEKSI)' : 'AMAN (NORMAL)'}
+            ${isWarning ? 'WASPADA / ADA BLOKIR AKTIF' : 'AMAN (NORMAL)'}
+          </span>
+          <span class="badge" style="background:${autoBlockOn ? '#0284c7' : '#64748b'}; color:#fff; font-weight:600; padding:3px 8px; border-radius:4px;">
+            Auto-Block: ${autoBlockOn ? 'AKTIF' : 'NONAKTIF'}
           </span>
         </div>`;
 
-        if (d.activeBlockedIps && d.activeBlockedIps.length > 0) {
-          html += '<div style="margin-top:8px;"><strong>IP Diblokir Sementara:</strong><ul style="margin:4px 0 8px 16px; padding:0;">';
-          d.activeBlockedIps.forEach(item => {
-            html += `<li><code>${item.ip}</code> (Tersisa ${item.remainingSeconds} detik) <button class="btn btn-xs" style="padding:1px 6px; font-size:10px; margin-left:6px; background:#475569; color:#fff;" onclick="unblockSecurityIp('${item.ip}')">Buka Blokir</button></li>`;
+        if (mtIps.length > 0) {
+          html += '<div style="margin-top:8px;"><strong>IP Diblokir di MikroTik (Firewall Address-List):</strong><ul style="margin:4px 0 8px 16px; padding:0;">';
+          mtIps.forEach(item => {
+            const safeAddr = String(item.address || '').replace(/'/g, "\\'");
+            const safeRouter = item.router ? ` [${item.router}]` : '';
+            const safeTimeout = item.timeout && item.timeout !== '-' ? ` • Sisa: ${item.timeout}` : '';
+            const rid = item.routerId ? item.routerId : 'null';
+            html += `<li style="margin-bottom:4px;"><code>${item.address}</code> <span style="color:#94a3b8;font-size:11px;">(${item.list}${safeRouter}${safeTimeout})</span> <button class="btn btn-xs" style="padding:1px 8px; font-size:10px; margin-left:6px; background:#dc2626; color:#fff; border:none; border-radius:4px; cursor:pointer;" onclick="unblockSecurityTarget('${safeAddr}', ${rid})">Buka Blokir</button></li>`;
           });
           html += '</ul></div>';
-        } else {
-          html += '<div style="color:#94a3b8;">Tidak ada IP yang sedang diblokir.</div>';
         }
 
+        if (mtMacs.length > 0) {
+          html += '<div style="margin-top:8px;"><strong>MAC Diblokir di MikroTik (Hotspot IP-Binding):</strong><ul style="margin:4px 0 8px 16px; padding:0;">';
+          mtMacs.forEach(item => {
+            const safeMac = String(item.mac || '').replace(/'/g, "\\'");
+            const safeRouter = item.router ? ` [${item.router}]` : '';
+            const rid = item.routerId ? item.routerId : 'null';
+            html += `<li style="margin-bottom:4px;"><code>${item.mac}</code> <span style="color:#94a3b8;font-size:11px;">(IP: ${item.address || '-'}${safeRouter})</span> <button class="btn btn-xs" style="padding:1px 8px; font-size:10px; margin-left:6px; background:#dc2626; color:#fff; border:none; border-radius:4px; cursor:pointer;" onclick="unblockSecurityTarget('${safeMac}', ${rid})">Buka Blokir</button></li>`;
+          });
+          html += '</ul></div>';
+        }
+
+        if (appBlocked.length > 0) {
+          html += '<div style="margin-top:8px;"><strong>IP Diblokir di Portal Aplikasi:</strong><ul style="margin:4px 0 8px 16px; padding:0;">';
+          appBlocked.forEach(item => {
+            const safeIp = String(item.ip || '').replace(/'/g, "\\'");
+            html += `<li style="margin-bottom:4px;"><code>${item.ip}</code> (Tersisa ${item.remainingSeconds} detik) <button class="btn btn-xs" style="padding:1px 8px; font-size:10px; margin-left:6px; background:#475569; color:#fff; border:none; border-radius:4px; cursor:pointer;" onclick="unblockSecurityTarget('${safeIp}', null)">Buka Blokir</button></li>`;
+          });
+          html += '</ul></div>';
+        }
+
+        if (!hasBlocks) {
+          html += '<div style="color:#94a3b8;">Tidak ada IP atau MAC yang sedang diblokir di MikroTik maupun Portal.</div>';
+        }
+
+        html += `<div style="margin-top:10px; display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+          <input id="manualUnblockInput" type="text" placeholder="Ketik IP atau MAC untuk buka blokir manual..." style="padding:4px 8px; font-size:12px; border-radius:4px; border:1px solid #475569; background:#0f172a; color:#f8fafc; min-width:240px;">
+          <button type="button" class="btn btn-xs" style="padding:5px 10px; font-size:11px; background:#0ea5e9; color:#fff; border:none; border-radius:4px; cursor:pointer;" onclick="manualUnblockSecurity()">Buka Blokir Manual</button>
+        </div>`;
+
         if (d.recentAlerts && d.recentAlerts.length > 0) {
-          html += '<div style="margin-top:8px;"><strong>Log Insiden Terakhir:</strong><ul style="margin:4px 0 0 16px; padding:0;">';
+          html += '<div style="margin-top:10px;"><strong>Log Insiden Terakhir:</strong><ul style="margin:4px 0 0 16px; padding:0;">';
           d.recentAlerts.slice(0, 5).forEach(alert => {
             html += `<li>[${alert.created_at}] <strong>${alert.action}</strong>: ${alert.details || '-'}</li>`;
           });
@@ -1052,13 +1092,14 @@
     }
   }
 
-  async function unblockSecurityIp(ip) {
-    if (!confirm(`Buka blokir IP ${ip}?`)) return;
+  async function unblockSecurityTarget(target, routerId = null) {
+    if (!target) return;
+    if (!confirm(`Buka blokir ${target} di MikroTik & Portal?`)) return;
     try {
       const res = await fetch('/admin/api/security/unblock', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ip })
+        body: JSON.stringify({ target, ip: target, routerId })
       });
       const data = await res.json();
       if (data.success) {
@@ -1070,6 +1111,20 @@
     } catch (e) {
       alert('Error: ' + e.message);
     }
+  }
+
+  function unblockSecurityIp(ip) {
+    return unblockSecurityTarget(ip, null);
+  }
+
+  function manualUnblockSecurity() {
+    const inp = document.getElementById('manualUnblockInput');
+    const val = inp ? inp.value.trim() : '';
+    if (!val) {
+      alert('Masukkan IP atau MAC address terlebih dahulu.');
+      return;
+    }
+    unblockSecurityTarget(val, null);
   }
 
   async function testSecurityVoiceAlert() {
